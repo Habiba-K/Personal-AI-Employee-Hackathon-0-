@@ -1,0 +1,167 @@
+# Approval Request Entity Schema
+# Defines the structure of YAML frontmatter for approval request markdown files
+
+type: object
+required:
+  - id
+  - plan_id
+  - task_id
+  - request_message
+  - impact_assessment
+  - created_date
+  - expiry_date
+  - reminder_sent
+  - status
+
+properties:
+  id:
+    type: string
+    pattern: "^APPROVAL-\\d{8}-\\d{4}$"
+    description: "Unique approval request identifier (format: APPROVAL-YYYYMMDD-NNNN)"
+    example: "APPROVAL-20260113-0001"
+
+  plan_id:
+    type: string
+    pattern: "^PLAN-\\d{8}-\\d{4}$"
+    description: "Reference to plan requiring approval"
+    example: "PLAN-20260113-0001"
+
+  task_id:
+    type: string
+    pattern: "^TASK-\\d{8}-\\d{4}$"
+    description: "Reference to original task"
+    example: "TASK-20260113-0001"
+
+  request_message:
+    type: string
+    minLength: 50
+    maxLength: 1000
+    description: "Formatted WhatsApp message text sent to approver"
+    example: |
+      🔔 APPROVAL REQUIRED
+
+      Task: Process invoice payment for vendor
+      ID: TASK-20260113-0001
+      Priority: High
+
+      Plan Summary:
+      1. Verify invoice details in accounting system
+      2. Check vendor payment details are current
+      3. Initiate payment through banking portal
+
+      Impact: $5,000 payment will be initiated to Acme Corp
+
+      Estimated Time: 30m
+
+      Reply with:
+      ✅ "Approved TASK-20260113-0001" to approve
+      ❌ "Rejected TASK-20260113-0001 [reason]" to reject
+
+      Expires: Today at 10:35 AM (24 hours)
+
+  impact_assessment:
+    type: string
+    minLength: 20
+    maxLength: 500
+    description: "Description of what will happen if approved"
+    example: "$5,000 payment will be initiated to Acme Corp"
+
+  created_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when approval request was created"
+    example: "2026-01-13T10:35:00Z"
+
+  expiry_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when request expires (created_date + 24 hours)"
+    example: "2026-01-14T10:35:00Z"
+
+  reminder_sent:
+    type: boolean
+    description: "Whether 12-hour reminder was sent"
+    default: false
+
+  reminder_sent_at:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when reminder was sent"
+    example: "2026-01-13T22:35:00Z"
+
+  status:
+    type: string
+    enum:
+      - pending
+      - approved
+      - rejected
+      - expired
+    description: "Current approval status"
+
+  response_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when human responded (required if approved/rejected)"
+    example: "2026-01-13T11:15:00Z"
+
+  response_message:
+    type: string
+    maxLength: 500
+    description: "Human's response text (required if approved/rejected)"
+    example: "Approved TASK-20260113-0001"
+
+  responder:
+    type: string
+    pattern: "^\\+\\d{10,15}$"
+    description: "Phone number of who approved/rejected (required if approved/rejected)"
+    example: "+1234567890"
+
+# Validation rules
+validation_rules:
+  expiry_date:
+    rule: "Must be exactly 24 hours after created_date"
+    calculation: "expiry_date = created_date + 24 hours"
+
+  reminder_timing:
+    rule: "Sent at created_date + 12 hours if status still 'pending'"
+    trigger: "created_date + 12 hours"
+    condition: "status == 'pending'"
+
+  response_required:
+    rule: "approved/rejected status requires response_date, response_message, and responder"
+    validation:
+      - "if status in ['approved', 'rejected']: require response_date"
+      - "if status in ['approved', 'rejected']: require response_message"
+      - "if status in ['approved', 'rejected']: require responder"
+
+  timeout:
+    rule: "Status automatically changes to 'expired' if pending for 24+ hours"
+    trigger: "expiry_date reached"
+    action: "Set status='expired' if still 'pending'"
+
+  state_transitions:
+    pending: [approved, rejected, expired]
+    approved: []  # terminal state
+    rejected: []  # terminal state
+    expired: []   # terminal state
+
+# WhatsApp message template
+message_template: |
+  🔔 APPROVAL REQUIRED
+
+  Task: {task_title}
+  ID: {task_id}
+  Priority: {priority}
+
+  Plan Summary:
+  {plan_steps_summary}
+
+  Impact: {impact_assessment}
+
+  Estimated Time: {estimated_effort}
+
+  Reply with:
+  ✅ "Approved {task_id}" to approve
+  ❌ "Rejected {task_id} [reason]" to reject
+
+  Expires: {expiry_date_human_readable}

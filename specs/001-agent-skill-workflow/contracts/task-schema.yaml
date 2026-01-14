@@ -1,0 +1,146 @@
+# Task Entity Schema
+# Defines the structure of YAML frontmatter for task markdown files
+
+type: object
+required:
+  - id
+  - title
+  - description
+  - priority
+  - status
+  - approval_required
+  - created_date
+  - updated_date
+  - source
+
+properties:
+  id:
+    type: string
+    pattern: "^TASK-\\d{8}-\\d{4}$"
+    description: "Unique task identifier (format: TASK-YYYYMMDD-NNNN)"
+    example: "TASK-20260113-0001"
+
+  title:
+    type: string
+    minLength: 3
+    maxLength: 100
+    description: "Brief task description"
+    example: "Process invoice payment for vendor"
+
+  description:
+    type: string
+    minLength: 10
+    maxLength: 5000
+    description: "Full task details from WhatsApp message"
+
+  priority:
+    type: string
+    enum: [High, Medium, Low]
+    description: "Task priority assigned by analyze_whatsapp skill"
+
+  status:
+    type: string
+    enum:
+      - needs_action
+      - analyzed
+      - planned
+      - pending_approval
+      - approved
+      - rejected
+      - completed
+    description: "Current workflow state"
+
+  approval_required:
+    type: boolean
+    description: "Whether human approval is needed before execution"
+
+  created_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when task was created"
+    example: "2026-01-13T10:30:00Z"
+
+  updated_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp of last modification"
+    example: "2026-01-13T10:35:22Z"
+
+  analyzed_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when analyze_whatsapp completed"
+    example: "2026-01-13T10:30:15Z"
+
+  source:
+    type: object
+    required:
+      - type
+      - sender
+      - sender_name
+      - message_id
+      - received_at
+      - raw_content
+    properties:
+      type:
+        type: string
+        enum: [whatsapp]
+        description: "Message source type"
+      sender:
+        type: string
+        pattern: "^\\+\\d{10,15}$"
+        description: "Sender phone number in E.164 format"
+        example: "+1234567890"
+      sender_name:
+        type: string
+        description: "Sender's display name"
+        example: "John Doe"
+      message_id:
+        type: string
+        description: "WhatsApp message identifier"
+        example: "wamid.HBgNMTIzNDU2Nzg5MAVCABIYIDNBMjBGRjg3QzRBMjQ5NTY4NjY3RjVBNzY4QzQwRjAyAA=="
+      received_at:
+        type: string
+        format: date-time
+        description: "When message was received"
+      raw_content:
+        type: string
+        description: "Original WhatsApp message text"
+
+  tags:
+    type: array
+    items:
+      type: string
+    maxItems: 10
+    description: "User-defined tags for categorization"
+    example: ["finance", "urgent", "vendor-payment"]
+
+  related_tasks:
+    type: array
+    items:
+      type: string
+      pattern: "^TASK-\\d{8}-\\d{4}$"
+    description: "References to related task IDs"
+    example: ["TASK-20260113-0002"]
+
+# Validation rules (not enforced by schema, but documented for implementation)
+validation_rules:
+  priority_assignment:
+    High: "Contains keywords: urgent, ASAP, critical, emergency, immediately"
+    Medium: "Contains keywords: soon, important, priority"
+    Low: "Default if no urgency keywords detected"
+
+  approval_required_detection:
+    true_if_contains:
+      - "Financial keywords: payment, transfer, invoice, budget, cost"
+      - "Data modification keywords: delete, remove, modify, change, update database"
+      - "External system keywords: API, integration, third-party, external"
+    false_otherwise: true
+
+  state_transitions:
+    needs_action: [analyzed]
+    analyzed: [planned]
+    planned: [pending_approval, approved]
+    pending_approval: [approved, rejected]
+    approved: [completed]
+    rejected: [completed]

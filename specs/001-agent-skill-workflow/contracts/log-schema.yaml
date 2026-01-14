@@ -1,0 +1,192 @@
+# Log Entry Entity Schema
+# Defines the structure of YAML frontmatter for daily log markdown files
+
+type: object
+required:
+  - entries
+
+properties:
+  entries:
+    type: array
+    items:
+      type: object
+      required:
+        - id
+        - timestamp
+        - action
+        - actor
+        - entity_type
+        - entity_id
+        - status
+      properties:
+        id:
+          type: string
+          pattern: "^LOG-\\d{8}-\\d{6}$"
+          description: "Unique log entry identifier (format: LOG-YYYYMMDD-NNNNNN)"
+          example: "LOG-20260113-000001"
+
+        timestamp:
+          type: string
+          format: date-time
+          description: "ISO 8601 timestamp when action occurred"
+          example: "2026-01-13T10:30:15Z"
+
+        action:
+          type: string
+          enum:
+            - skill_execution
+            - state_transition
+            - approval_response
+            - file_created
+            - file_moved
+            - file_updated
+            - reminder_sent
+            - timeout_triggered
+          description: "Type of action performed"
+
+        actor:
+          type: string
+          enum:
+            - system
+            - human
+          description: "Who performed the action"
+
+        actor_id:
+          type: string
+          pattern: "^\\+\\d{10,15}$"
+          description: "Phone number if actor is human"
+          example: "+1234567890"
+
+        entity_type:
+          type: string
+          enum:
+            - task
+            - plan
+            - approval
+            - skill
+          description: "Type of entity affected by action"
+
+        entity_id:
+          type: string
+          pattern: "^(TASK|PLAN|APPROVAL|SKILL)-\\d{8}-\\d{4,6}$"
+          description: "Reference to affected entity"
+          example: "TASK-20260113-0001"
+
+        input_data:
+          type: object
+          description: "Input parameters for action (JSON object)"
+          example:
+            skill: "analyze_whatsapp"
+            file_path: "vault/Needs_Action/TASK-20260113-0001.md"
+
+        output_data:
+          type: object
+          description: "Output results from action (JSON object)"
+          example:
+            priority: "High"
+            approval_required: true
+            keywords_detected: ["payment", "today"]
+
+        status:
+          type: string
+          enum:
+            - success
+            - failure
+            - error
+          description: "Action outcome"
+
+        error_message:
+          type: string
+          maxLength: 1000
+          description: "Error details if status=error"
+          example: "Failed to acquire file lock after 5 seconds"
+
+        duration_ms:
+          type: integer
+          minimum: 0
+          description: "Execution time in milliseconds"
+          example: 1250
+
+# Validation rules
+validation_rules:
+  error_message:
+    rule: "Required if status='error'"
+    validation: "if status == 'error': require error_message"
+
+  actor_id:
+    rule: "Required if actor='human'"
+    validation: "if actor == 'human': require actor_id"
+
+  duration:
+    rule: "Required for skill_execution actions"
+    validation: "if action == 'skill_execution': require duration_ms"
+
+  daily_log_file:
+    rule: "All entries for a day stored in single file YYYY-MM-DD.log.md"
+    filename_format: "YYYY-MM-DD.log.md"
+    example: "2026-01-13.log.md"
+
+# Action type descriptions
+action_descriptions:
+  skill_execution:
+    description: "A skill was executed on an entity"
+    required_fields: [entity_type, entity_id, input_data, output_data, duration_ms]
+    example_input_data:
+      skill: "analyze_whatsapp"
+      file_path: "vault/Needs_Action/TASK-20260113-0001.md"
+    example_output_data:
+      priority: "High"
+      approval_required: true
+
+  state_transition:
+    description: "Entity moved to new state"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      from_status: "needs_action"
+      to_status: "analyzed"
+
+  approval_response:
+    description: "Human approved or rejected a task"
+    required_fields: [actor_id, entity_type, entity_id, input_data, output_data]
+    example_input_data:
+      response_text: "Approved TASK-20260113-0001"
+    example_output_data:
+      decision: "approved"
+
+  file_created:
+    description: "New file created in vault"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      file_path: "vault/Needs_Action/TASK-20260113-0001.md"
+      folder: "Needs_Action"
+
+  file_moved:
+    description: "File moved between folders"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      from_folder: "Pending_Approval"
+      to_folder: "Approved"
+      file_path: "TASK-20260113-0001.md"
+
+  file_updated:
+    description: "File metadata updated"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      file_path: "vault/Needs_Action/TASK-20260113-0001.md"
+      fields_updated: ["priority", "approval_required", "status"]
+
+  reminder_sent:
+    description: "Approval reminder sent via WhatsApp"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      approval_id: "APPROVAL-20260113-0001"
+      recipient: "+1234567890"
+      hours_pending: 12
+
+  timeout_triggered:
+    description: "Approval expired due to timeout"
+    required_fields: [entity_type, entity_id, input_data]
+    example_input_data:
+      approval_id: "APPROVAL-20260113-0001"
+      hours_pending: 24
+      action_taken: "Moved to Rejected folder"

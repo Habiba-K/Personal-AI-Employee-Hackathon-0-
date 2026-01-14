@@ -1,0 +1,132 @@
+# Plan Entity Schema
+# Defines the structure of YAML frontmatter for plan markdown files
+
+type: object
+required:
+  - id
+  - task_id
+  - title
+  - steps
+  - estimated_effort
+  - approval_required
+  - created_date
+  - updated_date
+
+properties:
+  id:
+    type: string
+    pattern: "^PLAN-\\d{8}-\\d{4}$"
+    description: "Unique plan identifier (format: PLAN-YYYYMMDD-NNNN)"
+    example: "PLAN-20260113-0001"
+
+  task_id:
+    type: string
+    pattern: "^TASK-\\d{8}-\\d{4}$"
+    description: "Reference to source task"
+    example: "TASK-20260113-0001"
+
+  title:
+    type: string
+    minLength: 3
+    maxLength: 100
+    description: "Plan title (usually matches task title)"
+    example: "Process invoice payment for vendor"
+
+  steps:
+    type: array
+    minItems: 1
+    items:
+      type: object
+      required:
+        - step_number
+        - action
+        - expected_outcome
+        - dependencies
+        - estimated_time
+      properties:
+        step_number:
+          type: integer
+          minimum: 1
+          description: "Sequential step number"
+        action:
+          type: string
+          minLength: 10
+          maxLength: 500
+          description: "What needs to be done in this step"
+          example: "Verify invoice details in accounting system"
+        expected_outcome:
+          type: string
+          minLength: 5
+          maxLength: 200
+          description: "What should result from this step"
+          example: "Invoice ID and amount confirmed"
+        dependencies:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: "Step numbers that must complete before this step"
+          example: [1, 2]
+        estimated_time:
+          type: string
+          pattern: "^\\d+[hm]( \\d+[hm])?$"
+          description: "Estimated time for this step (format: Xh Ym or Xm)"
+          example: "15m"
+
+  dependencies:
+    type: array
+    items:
+      type: string
+      pattern: "^(TASK|PLAN)-\\d{8}-\\d{4}$"
+    description: "References to prerequisite tasks or plans"
+    example: ["TASK-20260113-0002", "PLAN-20260112-0005"]
+
+  estimated_effort:
+    type: string
+    pattern: "^\\d+h( \\d+m)?$|^\\d+m$"
+    description: "Total estimated time (sum of all steps)"
+    example: "2h 30m"
+
+  resource_requirements:
+    type: array
+    items:
+      type: string
+    maxItems: 10
+    description: "Required resources (tools, access, data)"
+    example:
+      - "Access to accounting system"
+      - "Access to banking portal"
+      - "Invoice document"
+
+  approval_required:
+    type: boolean
+    description: "Whether human approval needed (inherited from task or determined by plan complexity)"
+
+  created_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp when plan was generated"
+    example: "2026-01-13T10:31:00Z"
+
+  updated_date:
+    type: string
+    format: date-time
+    description: "ISO 8601 timestamp of last modification"
+    example: "2026-01-13T10:31:00Z"
+
+# Validation rules
+validation_rules:
+  step_dependencies:
+    rule: "Referenced step numbers must exist and be less than current step number"
+    example: "Step 3 can depend on [1, 2] but not [3, 4]"
+
+  estimated_effort:
+    rule: "Must be sum of all step estimated_time values"
+    calculation: "Sum all step.estimated_time and compare to estimated_effort"
+
+  approval_required:
+    rule: "Inherits from task unless plan introduces new risks (e.g., irreversible actions)"
+    override_conditions:
+      - "Plan contains irreversible actions (delete, drop, terminate)"
+      - "Plan affects production systems"
+      - "Plan involves financial transactions not in original task"
